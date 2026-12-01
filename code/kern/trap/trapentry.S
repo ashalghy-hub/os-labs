@@ -1,45 +1,57 @@
 #include <riscv.h>
 
-    .macro SAVE_ALL
+    .altmacro
     .align 2
+    .macro SAVE_ALL
+    LOCAL _restore_kernel_sp
+    LOCAL _save_context
 
-    csrw sscratch, sp
+    # If coming from userspace, preserve the user stack pointer and load
+    # the kernel stack pointer. If we came from the kernel, sscratch
+    # will contain 0, and we should continue on the current stack.
+    csrrw sp, sscratch, sp
+    bnez sp, _save_context
 
+_restore_kernel_sp:
+    csrr sp, sscratch
+_save_context:
     addi sp, sp, -36 * REGBYTES
-    # save gprs
-    STORE  x0,0*REGBYTES(sp)
-    STORE  x1,1*REGBYTES(sp)
-    STORE  x3,3*REGBYTES(sp)
-    STORE  x4,4*REGBYTES(sp)
-    STORE  x5,5*REGBYTES(sp)
-    STORE  x6,6*REGBYTES(sp)
-    STORE  x7,7*REGBYTES(sp)
-    STORE  x8,8*REGBYTES(sp)
-    STORE  x9,9*REGBYTES(sp)
-    STORE  x10,10*REGBYTES(sp)
-    STORE  x11,11*REGBYTES(sp)
-    STORE  x12,12*REGBYTES(sp)
-    STORE  x13,13*REGBYTES(sp)
-    STORE  x14,14*REGBYTES(sp)
-    STORE  x15,15*REGBYTES(sp)
-    STORE  x16,16*REGBYTES(sp)
-    STORE  x17,17*REGBYTES(sp)
-    STORE  x18,18*REGBYTES(sp)
-    STORE  x19,19*REGBYTES(sp)
-    STORE  x20,20*REGBYTES(sp)
-    STORE  x21,21*REGBYTES(sp)
-    STORE  x22,22*REGBYTES(sp)
-    STORE  x23,23*REGBYTES(sp)
-    STORE  x24,24*REGBYTES(sp)
-    STORE  x25,25*REGBYTES(sp)
-    STORE  x26,26*REGBYTES(sp)
-    STORE  x27,27*REGBYTES(sp)
-    STORE  x28,28*REGBYTES(sp)
-    STORE  x29,29*REGBYTES(sp)
-    STORE  x30,30*REGBYTES(sp)
-    STORE  x31,31*REGBYTES(sp)
+    # save x registers
+    STORE x0, 0*REGBYTES(sp)
+    STORE x1, 1*REGBYTES(sp)
+    STORE x3, 3*REGBYTES(sp)
+    STORE x4, 4*REGBYTES(sp)
+    STORE x5, 5*REGBYTES(sp)
+    STORE x6, 6*REGBYTES(sp)
+    STORE x7, 7*REGBYTES(sp)
+    STORE x8, 8*REGBYTES(sp)
+    STORE x9, 9*REGBYTES(sp)
+    STORE x10, 10*REGBYTES(sp)
+    STORE x11, 11*REGBYTES(sp)
+    STORE x12, 12*REGBYTES(sp)
+    STORE x13, 13*REGBYTES(sp)
+    STORE x14, 14*REGBYTES(sp)
+    STORE x15, 15*REGBYTES(sp)
+    STORE x16, 16*REGBYTES(sp)
+    STORE x17, 17*REGBYTES(sp)
+    STORE x18, 18*REGBYTES(sp)
+    STORE x19, 19*REGBYTES(sp)
+    STORE x20, 20*REGBYTES(sp)
+    STORE x21, 21*REGBYTES(sp)
+    STORE x22, 22*REGBYTES(sp)
+    STORE x23, 23*REGBYTES(sp)
+    STORE x24, 24*REGBYTES(sp)
+    STORE x25, 25*REGBYTES(sp)
+    STORE x26, 26*REGBYTES(sp)
+    STORE x27, 27*REGBYTES(sp)
+    STORE x28, 28*REGBYTES(sp)
+    STORE x29, 29*REGBYTES(sp)
+    STORE x30, 30*REGBYTES(sp)
+    STORE x31, 31*REGBYTES(sp)
 
-    # get sr, epc, badvaddr, cause
+    # get sr, epc, tval, cause
+    # Set sscratch register to 0, so that if a recursive exception
+    # occurs, the exception vector knows it came from the kernel
     csrrw s0, sscratch, x0
     csrr s1, sstatus
     csrr s2, sepc
@@ -55,9 +67,20 @@
 
     .macro RESTORE_ALL
 
+    #lab3：填写你在lab3中实现的代码，并进行修改补充
+
     #lab3 function1 2413625
-    # Restore the handler's final CSR values from the Trap frame.
+    #lab5 function1 2413625
+    LOCAL _restore_csrs
+
     LOAD t0, 32*REGBYTES(sp)
+    # U-mode traps need a kernel stack; S-mode traps keep their current stack.
+    li t1, 0
+    andi t2, t0, SSTATUS_SPP
+    bnez t2, _restore_csrs
+    addi t1, sp, 36*REGBYTES
+_restore_csrs:
+    csrw sscratch, t1
     csrw sstatus, t0
     LOAD t0, 33*REGBYTES(sp)
     csrw sepc, t0
@@ -96,16 +119,17 @@
 
     # Keep the frame address until all other loads finish, then restore x2.
     LOAD x2, 2*REGBYTES(sp)
-
     .endm
 
     .globl __alltraps
-    .align 2
 __alltraps:
     SAVE_ALL
 
+    #lab3:填写你在lab3中实现的代码
+
     #lab3 function1 2413625
-    # Pass the saved Trap frame to trap() without changing sp.
+    # SAVE_ALL reserves 288 bytes on RV64, preserving 16-byte alignment.
+    # Pass the frame address as trap()'s first argument without moving sp.
     mv a0, sp
     jal trap
     # sp should be the same as before "jal trap"
@@ -113,7 +137,7 @@ __alltraps:
     .globl __trapret
 __trapret:
     RESTORE_ALL
-    # go back from supervisor call
+    # return from supervisor call
     sret
 
     .globl forkrets
