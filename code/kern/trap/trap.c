@@ -120,9 +120,8 @@ void interrupt_handler(struct trapframe *tf) {
     case IRQ_S_TIMER:
         /* SBI programs one event at a time, so re-arm on every tick. */
         clock_set_next_event();
-        ticks ++;
-        if (ticks % TICK_NUM == 0) {
-            print_ticks();
+        if (++ticks % TICK_NUM == 0 && current != NULL) {
+            current->need_resched = 1;
         }
         break;
     case IRQ_H_TIMER:
