@@ -309,14 +309,45 @@ put_pgdir(struct mm_struct *mm)
     free_page(kva2page(mm->pgdir));
 }
 
-//lab5 function3 YOUR CODE update copy_mm
-
 static int
 copy_mm(uint32_t clone_flags, struct proc_struct *proc)
 {
-    // Lab4 creates only kernel threads, which have no user address space.
-    (void)clone_flags;
-    (void)proc;
+    struct mm_struct *oldmm = current->mm;
+    if (oldmm == NULL)
+    {
+        return 0;
+    }
+
+    struct mm_struct *mm = oldmm;
+    if (!(clone_flags & CLONE_VM))
+    {
+        mm = mm_create();
+        if (mm == NULL)
+        {
+            return -E_NO_MEM;
+        }
+        int ret = setup_pgdir(mm);
+        if (ret != 0)
+        {
+            mm_destroy(mm);
+            return ret;
+        }
+
+        lock_mm(oldmm);
+        ret = dup_mmap(mm, oldmm);
+        unlock_mm(oldmm);
+        if (ret != 0)
+        {
+            exit_mmap(mm);
+            put_pgdir(mm);
+            mm_destroy(mm);
+            return ret;
+        }
+    }
+
+    mm_count_inc(mm);
+    proc->mm = mm;
+    proc->pgdir = PADDR(mm->pgdir);
     return 0;
 }
 
@@ -639,8 +670,6 @@ found:
 }
 
 
-//lab5 function3 YOUR CODE
-
 int
 do_fork(uint32_t clone_flags, uintptr_t stack, struct trapframe *tf)
 {
@@ -668,18 +697,30 @@ do_fork(uint32_t clone_flags, uintptr_t stack, struct trapframe *tf)
     }
     copy_thread(proc, stack, tf);
 
-    // Publish the PID, both list links, and the count as one update.
+    // Publish a runnable child only after its context and address space are ready.
     bool intr_flag;
     local_intr_save(intr_flag);
-    proc->pid = get_pid();
+    if (nr_process >= MAX_PROCESS)
+    {
+        local_intr_restore(intr_flag);
+        ret = -E_NO_FREE_PROC;
+        goto free_mm;
+    }
+    int pid = get_pid();
+    proc->pid = pid;
     hash_proc(proc);
     set_links(proc);
-    local_intr_restore(intr_flag);
-
     wakeup_proc(proc);
-    return proc->pid;
+    local_intr_restore(intr_flag);
+    return pid;
 
-    // Release only the resources acquired before the failure.
+free_mm:
+    if (proc->mm != NULL && mm_count_dec(proc->mm) == 0)
+    {
+        exit_mmap(proc->mm);
+        put_pgdir(proc->mm);
+        mm_destroy(proc->mm);
+    }
 free_stack:
     put_kstack(proc);
 free_proc:
