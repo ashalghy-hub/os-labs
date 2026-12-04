@@ -362,65 +362,93 @@ void exit_range(pde_t *pgdir, uintptr_t start, uintptr_t end)
     assert(start % PGSIZE == 0 && end % PGSIZE == 0);
     assert(USER_ACCESS(start, end));
 
-    uintptr_t d1start, d0start;
-    int free_pt, free_pd0;
-    pde_t *pd0, *pt, pde1, pde0;
-    d1start = ROUNDDOWN(start, PDSIZE);
-    d0start = ROUNDDOWN(start, PTSIZE);
-    do
+    for (uintptr_t d1start = ROUNDDOWN(start, PDSIZE);
+         d1start < end; d1start += PDSIZE)
     {
-        // level 1 page directory entry
-        pde1 = pgdir[PDX1(d1start)];
-        // if there is a valid entry, get into level 0
-        // and try to free all page tables pointed to by
-        // all valid entries in level 0 page directory,
-        // then try to free this level 0 page directory
-        // and update level 1 entry
-        if (pde1 & PTE_V)
+        pde_t *pdep1 = &pgdir[PDX1(d1start)];
+        if (!(*pdep1 & PTE_V))
         {
-            pd0 = page2kva(pde2page(pde1));
-            // try to free all page tables
-            free_pd0 = 1;
-            do
+            continue;
+        }
+        pde_t *pd0 = page2kva(pde2page(*pdep1));
+        uintptr_t d0start = start > d1start ? ROUNDDOWN(start, PTSIZE) : d1start;
+        for (; d0start < end && d0start < d1start + PDSIZE; d0start += PTSIZE)
+        {
+            pde_t *pdep0 = &pd0[PDX0(d0start)];
+            if (!(*pdep0 & PTE_V))
             {
-                pde0 = pd0[PDX0(d0start)];
-                if (pde0 & PTE_V)
-                {
-                    pt = page2kva(pde2page(pde0));
-                    // try to free page table
-                    free_pt = 1;
-                    for (int i = 0; i < NPTEENTRY; i++)
-                        if (pt[i] & PTE_V)
-                        {
-                            free_pt = 0;
-                            break;
-                        }
-                    // free it only when all entry are already invalid
-                    if (free_pt)
-                    {
-                        free_page(pde2page(pde0));
-                        pd0[PDX0(d0start)] = 0;
-                    }
-                }
-                else
-                    free_pd0 = 0;
-                d0start += PTSIZE;
-            } while (d0start != 0 && d0start < d1start + PDSIZE && d0start < end);
-            // free level 0 page directory only when all pde0s in it are already invalid
-            if (free_pd0)
+                continue;
+            }
+            pte_t *pt = page2kva(pde2page(*pdep0));
+            int i = 0;
+            while (i < NPTEENTRY && !(pt[i] & PTE_V))
             {
-                free_page(pde2page(pde1));
-                pgdir[PDX1(d1start)] = 0;
+                i++;
+            }
+            if (i == NPTEENTRY)
+            {
+                free_page(pde2page(*pdep0));
+                *pdep0 = 0;
             }
         }
-        d1start += PDSIZE;
-        d0start = d1start;
-    } while (d1start != 0 && d1start < end);
+
+        // Other VMAs can still own page tables in this directory.
+        int i = 0;
+        while (i < NPDEENTRY && !(pd0[i] & PTE_V))
+        {
+            i++;
+        }
+        if (i == NPDEENTRY)
+        {
+            free_page(pde2page(*pdep1));
+            *pdep1 = 0;
+        }
+    }
 }
 
 
-//lab5 function3 YOUR CODE 
+// On failure the caller owns any mappings and page tables already installed.
+int copy_range(pde_t *to, pde_t *from, uintptr_t start, uintptr_t end, bool share)
+{
+    assert(start % PGSIZE == 0 && end % PGSIZE == 0);
+    assert(USER_ACCESS(start, end));
 
+    while (start < end)
+    {
+        pte_t *ptep = get_pte(from, start, 0);
+        if (ptep == NULL)
+        {
+            start = ROUNDDOWN(start, PTSIZE) + PTSIZE;
+            continue;
+        }
+        pte_t pte = *ptep;
+        if (pte & PTE_V)
+        {
+            struct Page *src = pte2page(pte);
+            struct Page *page = src;
+            if (!share)
+            {
+                page = alloc_page();
+                if (page == NULL)
+                {
+                    return -E_NO_MEM;
+                }
+                memcpy(page2kva(page), page2kva(src), PGSIZE);
+            }
+            int ret = page_insert(to, page, start, pte & PTE_USER);
+            if (ret != 0)
+            {
+                if (!share)
+                {
+                    free_page(page);
+                }
+                return ret;
+            }
+        }
+        start += PGSIZE;
+    }
+    return 0;
+}
 
 //lab4 请补充你在lab4中的代码
 

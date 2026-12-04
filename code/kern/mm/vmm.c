@@ -202,9 +202,29 @@ out:
     return ret;
 }
 
-//lab5 function3 YOUR CODE 
+// The caller holds the source mm lock and owns the unpublished destination mm.
+int dup_mmap(struct mm_struct *to, struct mm_struct *from)
+{
+    list_entry_t *list = &from->mmap_list;
+    for (list_entry_t *le = list_prev(list); le != list; le = list_prev(le))
+    {
+        struct vma_struct *src = le2vma(le, list_link);
+        struct vma_struct *vma = vma_create(src->vm_start, src->vm_end, src->vm_flags);
+        if (vma == NULL)
+        {
+            return -E_NO_MEM;
+        }
 
-
+        // Link the VMA before copying so exit_mmap can unwind a partial copy.
+        insert_vma_struct(to, vma);
+        int ret = copy_range(to->pgdir, from->pgdir, vma->vm_start, vma->vm_end, 0);
+        if (ret != 0)
+        {
+            return ret;
+        }
+    }
+    return 0;
+}
 
 void exit_mmap(struct mm_struct *mm)
 {
