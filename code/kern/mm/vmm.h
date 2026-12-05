@@ -37,7 +37,7 @@ struct mm_struct
     int map_count;                 // the count of these vma
     void *sm_priv;                 // the private data for swap manager
     int mm_count;                  // the number ofprocess which shared the mm
-    lock_t mm_lock;                // mutex for using dup_mmap fun to duplicat the mm
+    lock_t mm_lock;                // serializes fork, COW faults, and user copyout
 };
 
 struct vma_struct *find_vma(struct mm_struct *mm, uintptr_t addr);
@@ -53,6 +53,7 @@ int mm_map(struct mm_struct *mm, uintptr_t addr, size_t len, uint32_t vm_flags,
 int mm_unmap(struct mm_struct *mm, uintptr_t addr, size_t len);
 int dup_mmap(struct mm_struct *to, struct mm_struct *from);
 void exit_mmap(struct mm_struct *mm);
+int do_cow_fault(struct mm_struct *mm, uintptr_t addr);
 uintptr_t get_unmapped_area(struct mm_struct *mm, size_t len);
 int mm_brk(struct mm_struct *mm, uintptr_t addr, size_t len);
 
@@ -61,7 +62,7 @@ extern struct mm_struct *check_mm_struct;
 
 bool user_mem_check(struct mm_struct *mm, uintptr_t start, size_t len, bool write);
 bool copy_from_user(struct mm_struct *mm, void *dst, const void *src, size_t len, bool writable);
-bool copy_to_user(struct mm_struct *mm, void *dst, const void *src, size_t len);
+int copy_to_user(struct mm_struct *mm, void *dst, const void *src, size_t len);
 
 static inline int
 mm_count(struct mm_struct *mm)

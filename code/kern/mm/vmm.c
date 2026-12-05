@@ -18,7 +18,7 @@
    golbal functions
      struct mm_struct * mm_create(void)
      void mm_destroy(struct mm_struct *mm)
-     int do_pgfault(struct mm_struct *mm, uint32_t error_code, uintptr_t addr)
+     int do_cow_fault(struct mm_struct *mm, uintptr_t addr)
 --------------
   vma related functions:
    global functions
@@ -217,7 +217,8 @@ int dup_mmap(struct mm_struct *to, struct mm_struct *from)
 
         // Link the VMA before copying so exit_mmap can unwind a partial copy.
         insert_vma_struct(to, vma);
-        int ret = copy_range(to->pgdir, from->pgdir, vma->vm_start, vma->vm_end, 0);
+        int ret = copy_range(to->pgdir, from->pgdir, vma->vm_start, vma->vm_end,
+                             vma->vm_flags);
         if (ret != 0)
         {
             return ret;
@@ -253,14 +254,115 @@ bool copy_from_user(struct mm_struct *mm, void *dst, const void *src, size_t len
     return 1;
 }
 
-bool copy_to_user(struct mm_struct *mm, void *dst, const void *src, size_t len)
+static bool is_cow_pte(pte_t pte)
 {
-    if (!user_mem_check(mm, (uintptr_t)dst, len, 1))
+    const pte_t required = PTE_V | PTE_U | PTE_R | PTE_COW;
+    return (pte & (required | PTE_W)) == required;
+}
+
+// The caller holds mm_lock and has checked both the VMA and current PTE.
+static int break_cow(pde_t *pgdir, uintptr_t addr, pte_t pte)
+{
+    struct Page *old = pte2page(pte);
+    assert(page_ref(old) > 0);
+    uint32_t perm = (pte & (PTE_USER | PTE_A | PTE_D)) | PTE_W;
+    if (page_ref(old) == 1)
     {
-        return 0;
+        return page_insert(pgdir, old, addr, perm);
     }
-    memcpy(dst, src, len);
-    return 1;
+
+    struct Page *copy = alloc_page();
+    if (copy == NULL)
+    {
+        return -E_NO_MEM;
+    }
+    memcpy(page2kva(copy), page2kva(old), PGSIZE);
+    int ret = page_insert(pgdir, copy, addr, perm);
+    if (ret != 0)
+    {
+        free_page(copy);
+    }
+    return ret;
+}
+
+int do_cow_fault(struct mm_struct *mm, uintptr_t addr)
+{
+    if (mm == NULL)
+    {
+        return -E_INVAL;
+    }
+
+    int ret = -E_INVAL;
+    lock_mm(mm);
+    if (user_mem_check(mm, addr, 1, 1))
+    {
+        uintptr_t la = ROUNDDOWN(addr, PGSIZE);
+        pte_t *ptep = get_pte(mm->pgdir, la, 0);
+        if (ptep != NULL && is_cow_pte(*ptep))
+        {
+            ret = break_cow(mm->pgdir, la, *ptep);
+        }
+    }
+    unlock_mm(mm);
+    return ret;
+}
+
+int copy_to_user(struct mm_struct *mm, void *dst, const void *src, size_t len)
+{
+    uintptr_t addr = (uintptr_t)dst, end = addr + len;
+    lock_mm(mm);
+    int ret = -E_INVAL;
+    if (!user_mem_check(mm, addr, len, 1))
+    {
+        goto out;
+    }
+    if (mm == NULL)
+    {
+        memcpy(dst, src, len);
+        ret = 0;
+        goto out;
+    }
+
+    // Resolve every destination page before changing any destination bytes.
+    const pte_t writable = PTE_V | PTE_U | PTE_R | PTE_W;
+    for (uintptr_t la = ROUNDDOWN(addr, PGSIZE); la < end; la += PGSIZE)
+    {
+        pte_t *ptep = get_pte(mm->pgdir, la, 0);
+        pte_t pte = ptep == NULL ? 0 : *ptep;
+        if ((pte & (writable | PTE_COW)) == writable)
+        {
+            continue;
+        }
+        if (!is_cow_pte(pte))
+        {
+            ret = -E_INVAL;
+            goto out;
+        }
+        ret = break_cow(mm->pgdir, la, pte);
+        if (ret != 0)
+        {
+            goto out;
+        }
+    }
+
+    const char *bytes = src;
+    while (addr < end)
+    {
+        struct Page *page = get_page(mm->pgdir, addr, NULL);
+        size_t offset = PGOFF(addr);
+        size_t count = PGSIZE - offset;
+        if (count > end - addr)
+        {
+            count = end - addr;
+        }
+        memcpy((char *)page2kva(page) + offset, bytes, count);
+        bytes += count;
+        addr += count;
+    }
+    ret = 0;
+out:
+    unlock_mm(mm);
+    return ret;
 }
 
 // vmm_init - initialize virtual memory management
@@ -268,6 +370,10 @@ bool copy_to_user(struct mm_struct *mm, void *dst, const void *src, size_t len)
 void vmm_init(void)
 {
     check_vmm();
+#ifdef COW_TEST
+    extern void check_cow(void);
+    check_cow();
+#endif
 }
 
 // check_vmm - check correctness of vmm

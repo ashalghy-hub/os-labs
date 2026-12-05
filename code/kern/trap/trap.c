@@ -158,6 +158,25 @@ void exception_handler(struct trapframe *tf) {
         tf->epc += 4;
         syscall();
         break;
+    case CAUSE_STORE_PAGE_FAULT:
+        if (!trap_in_kernel(tf) && current != NULL) {
+            int ret = do_cow_fault(current->mm, tf->tval);
+            if (ret == 0) {
+                // Retry the faulting store with the updated translation.
+                return;
+            }
+            if (ret == -E_NO_MEM) {
+                do_exit(ret);
+            }
+        }
+        /* fall through */
+    case CAUSE_LOAD_PAGE_FAULT:
+    case CAUSE_FETCH_PAGE_FAULT:
+        if (trap_in_kernel(tf)) {
+            print_trapframe(tf);
+            panic("kernel page fault");
+        }
+        goto unhandled;
     case CAUSE_ILLEGAL_INSTRUCTION:
     case CAUSE_BREAKPOINT: {
         if (!trap_in_kernel(tf)) {

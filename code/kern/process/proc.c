@@ -656,7 +656,11 @@ found:
     }
     if (code_store != NULL)
     {
-        *code_store = proc->exit_code;
+        int ret = copy_to_user(mm, code_store, &proc->exit_code, sizeof(*code_store));
+        if (ret != 0)
+        {
+            return ret;
+        }
     }
     local_intr_save(intr_flag);
     {
