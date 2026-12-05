@@ -326,13 +326,12 @@ static inline void page_remove_pte(pde_t *pgdir, uintptr_t la, pte_t *ptep)
     if (*ptep & PTE_V)
     {
         struct Page *page = pte2page(*ptep);
-        page_ref_dec(page);
-        if (page_ref(page) == 0)
+        *ptep = 0;
+        tlb_invalidate(pgdir, la);
+        if (page_ref_dec(page) == 0)
         {
             free_page(page);
         }
-        *ptep = 0;
-        tlb_invalidate(pgdir, la);
     }
 }
 
@@ -407,8 +406,9 @@ void exit_range(pde_t *pgdir, uintptr_t start, uintptr_t end)
 }
 
 
-// On failure the caller owns any mappings and page tables already installed.
-int copy_range(pde_t *to, pde_t *from, uintptr_t start, uintptr_t end, bool share)
+// The destination is unpublished. On failure its installed references are
+// released by exit_mmap; any downgraded source PTE can still resolve COW.
+int copy_range(pde_t *to, pde_t *from, uintptr_t start, uintptr_t end, uint32_t vm_flags)
 {
     assert(start % PGSIZE == 0 && end % PGSIZE == 0);
     assert(USER_ACCESS(start, end));
@@ -424,25 +424,21 @@ int copy_range(pde_t *to, pde_t *from, uintptr_t start, uintptr_t end, bool shar
         pte_t pte = *ptep;
         if (pte & PTE_V)
         {
-            struct Page *src = pte2page(pte);
-            struct Page *page = src;
-            if (!share)
+            uint32_t perm = pte & (PTE_USER & ~PTE_W);
+            if ((vm_flags & VM_WRITE) && (pte & (PTE_W | PTE_COW)))
             {
-                page = alloc_page();
-                if (page == NULL)
-                {
-                    return -E_NO_MEM;
-                }
-                memcpy(page2kva(page), page2kva(src), PGSIZE);
+                perm |= PTE_COW;
             }
-            int ret = page_insert(to, page, start, pte & PTE_USER);
+            int ret = page_insert(to, pte2page(pte), start, perm);
             if (ret != 0)
             {
-                if (!share)
-                {
-                    free_page(page);
-                }
                 return ret;
+            }
+            pte_t cow = (pte & ~(PTE_W | PTE_COW)) | (perm & PTE_COW);
+            if (cow != pte)
+            {
+                *ptep = cow;
+                tlb_invalidate(from, start);
             }
         }
         start += PGSIZE;
@@ -475,35 +471,18 @@ int page_insert(pde_t *pgdir, struct Page *page, uintptr_t la, uint32_t perm)
         return -E_NO_MEM;
     }
 
-    // take a reference on the new page first, so that it can never be
-    // released while the old mapping is being revoked
-    page_ref_inc(page);
-
-    if (*ptep & PTE_V)
+    struct Page *old_page = (*ptep & PTE_V) ? pte2page(*ptep) : NULL;
+    if (old_page != page)
     {
-        struct Page *old_page = pte2page(*ptep);
-        if (old_page == page)
-        {
-            // the same page is already mapped here: cancel the reference
-            // taken above, the reference count of the page stays unchanged
-            page_ref_dec(page);
-        }
-        else
-        {
-            // revoke the old mapping: drop one reference of the old page and
-            // release it only if nobody else is using it
-            if (page_ref_dec(old_page) == 0)
-            {
-                free_page(old_page);
-            }
-        }
+        page_ref_inc(page);
     }
 
-    // install the new mapping, the permission bits of the old mapping are
-    // not kept
-    *ptep = pte_create(page2ppn(page), perm | PTE_V);
-    // the stale TLB entry of 'la' has to be dropped
+    *ptep = pte_create(page2ppn(page), perm);
     tlb_invalidate(pgdir, la);
+    if (old_page != NULL && old_page != page && page_ref_dec(old_page) == 0)
+    {
+        free_page(old_page);
+    }
     return 0;
 }
 
@@ -516,34 +495,18 @@ int page_insert(pde_t *pgdir, struct Page *page, uintptr_t la, uint32_t perm)
 //  la:     the linear address need to be unmapped
 void page_remove(pde_t *pgdir, uintptr_t la)
 {
-    // never create a page table here, an unmapped address is simply ignored
     pte_t *ptep = get_pte(pgdir, la, 0);
-    if (ptep == NULL || !(*ptep & PTE_V))
+    if (ptep != NULL)
     {
-        return;
-    }
-
-    struct Page *page = pte2page(*ptep);
-
-    // drop the mapping and the stale TLB entry before the physical page is
-    // handed back to the physical memory manager
-    *ptep = 0;
-    tlb_invalidate(pgdir, la);
-
-    // the page is released only when the last reference is gone, a page
-    // shared by several mappings is kept
-    if (page_ref_dec(page) == 0)
-    {
-        free_page(page);
+        page_remove_pte(pgdir, la, ptep);
     }
 }
 
 
-// invalidate a TLB entry, but only if the page tables being
-// edited are the ones currently in use by the processor.
+// Lab5 has one hart and uses ASID zero.
 void tlb_invalidate(pde_t *pgdir, uintptr_t la)
 {
-    asm volatile("sfence.vma %0" : : "r"(la));
+    asm volatile("sfence.vma %0" : : "r"(la) : "memory");
 }
 
 // pgdir_alloc_page - call alloc_page & page_insert functions to

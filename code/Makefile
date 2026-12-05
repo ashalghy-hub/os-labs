@@ -157,6 +157,9 @@ KSRCDIR		+= kern/init \
 			   kern/syscall
 
 KCFLAGS		+= $(addprefix -I,$(KINCLUDE))
+ifeq ($(COW_TEST),1)
+KCFLAGS		+= -DCOW_TEST
+endif
 
 $(call add_files_cc,$(call listf_cc,$(KSRCDIR)),kernel,$(KCFLAGS))
 
