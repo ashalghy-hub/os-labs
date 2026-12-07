@@ -158,6 +158,7 @@ void exception_handler(struct trapframe *tf) {
         tf->epc += 4;
         syscall();
         break;
+    //lab5 function3 2413357 update copy-on-write store page fault
     case CAUSE_STORE_PAGE_FAULT:
         if (!trap_in_kernel(tf) && current != NULL) {
             int ret = do_cow_fault(current->mm, tf->tval);

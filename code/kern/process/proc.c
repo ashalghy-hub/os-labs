@@ -309,6 +309,7 @@ put_pgdir(struct mm_struct *mm)
     free_page(kva2page(mm->pgdir));
 }
 
+//lab5 function3 2413357 update copy_mm
 static int
 copy_mm(uint32_t clone_flags, struct proc_struct *proc)
 {
@@ -674,6 +675,7 @@ found:
 }
 
 
+//lab5 function3 2413357 update do_fork
 int
 do_fork(uint32_t clone_flags, uintptr_t stack, struct trapframe *tf)
 {

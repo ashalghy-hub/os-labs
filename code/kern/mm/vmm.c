@@ -202,6 +202,7 @@ out:
     return ret;
 }
 
+//lab5 function3 2413357 update dup_mmap
 // The caller holds the source mm lock and owns the unpublished destination mm.
 int dup_mmap(struct mm_struct *to, struct mm_struct *from)
 {
@@ -285,6 +286,7 @@ static int break_cow(pde_t *pgdir, uintptr_t addr, pte_t pte)
     return ret;
 }
 
+//lab5 function3 2413357 update do_cow_fault
 int do_cow_fault(struct mm_struct *mm, uintptr_t addr)
 {
     if (mm == NULL)

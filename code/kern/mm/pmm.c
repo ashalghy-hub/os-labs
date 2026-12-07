@@ -406,6 +406,7 @@ void exit_range(pde_t *pgdir, uintptr_t start, uintptr_t end)
 }
 
 
+//lab5 function3 2413357 update copy_range
 // The destination is unpublished. On failure its installed references are
 // released by exit_mmap; any downgraded source PTE can still resolve COW.
 int copy_range(pde_t *to, pde_t *from, uintptr_t start, uintptr_t end, uint32_t vm_flags)
