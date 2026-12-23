@@ -1,14 +1,14 @@
 cmake_minimum_required(VERSION 3.17)
-project(lab5)
+project(lab6 C)
 
-set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_C_STANDARD 11)
 
 include_directories(.)
-include_directories(boot)
 include_directories(kern)
 include_directories(kern/debug)
 include_directories(kern/driver)
-include_directories(kern/fs)
+include_directories(kern/init)
+include_directories(kern/libs)
 include_directories(kern/mm)
 include_directories(kern/process)
 include_directories(kern/schedule)
@@ -20,10 +20,7 @@ include_directories(tools)
 include_directories(user)
 include_directories(user/libs)
 
-add_executable(lab5
-        boot/asm.h
-        boot/bootasm.S
-        boot/bootmain.c
+add_executable(lab6
         kern/debug/assert.h
         kern/debug/kdebug.c
         kern/debug/kdebug.h
@@ -35,19 +32,17 @@ add_executable(lab5
         kern/driver/clock.h
         kern/driver/console.c
         kern/driver/console.h
-        kern/driver/ide.c
-        kern/driver/ide.h
+        kern/driver/dtb.c
+        kern/driver/dtb.h
         kern/driver/intr.c
         kern/driver/intr.h
         kern/driver/kbdreg.h
         kern/driver/picirq.c
         kern/driver/picirq.h
-        kern/fs/fs.h
-        kern/fs/swapfs.c
-        kern/fs/swapfs.h
         kern/init/init.c
         kern/libs/readline.c
         kern/libs/stdio.c
+        kern/mm/cow_test.c
         kern/mm/default_pmm.c
         kern/mm/default_pmm.h
         kern/mm/kmalloc.c
@@ -56,14 +51,13 @@ add_executable(lab5
         kern/mm/mmu.h
         kern/mm/pmm.c
         kern/mm/pmm.h
-        kern/mm/swap.c
-        kern/mm/swap.h
-        kern/mm/swap_fifo.c
-        kern/mm/swap_fifo.h
         kern/mm/vmm.c
         kern/mm/vmm.h
         kern/process/proc.c
         kern/process/proc.h
+        kern/schedule/default_sched.c
+        kern/schedule/default_sched.h
+        kern/schedule/default_sched_stride.c
         kern/schedule/sched.c
         kern/schedule/sched.h
         kern/sync/sync.h
@@ -81,6 +75,7 @@ add_executable(lab5
         libs/rand.c
         libs/riscv.h
         libs/sbi.h
+        libs/skew_heap.h
         libs/stdarg.h
         libs/stdio.h
         libs/stdlib.h
@@ -98,6 +93,7 @@ add_executable(lab5
         user/libs/umain.c
         user/badarg.c
         user/badsegment.c
+        user/cowtest.c
         user/divzero.c
         user/exit.c
         user/faultread.c
@@ -105,7 +101,9 @@ add_executable(lab5
         user/forktest.c
         user/forktree.c
         user/hello.c
+        user/matrix.c
         user/pgdir.c
+        user/priority.c
         user/softint.c
         user/spin.c
         user/testbss.c

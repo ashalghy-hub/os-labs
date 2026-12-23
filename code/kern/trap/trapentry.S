@@ -1,20 +1,15 @@
 #include <riscv.h>
 
-    .altmacro
     .align 2
     .macro SAVE_ALL
-    LOCAL _restore_kernel_sp
-    LOCAL _save_context
-
     # If coming from userspace, preserve the user stack pointer and load
     # the kernel stack pointer. If we came from the kernel, sscratch
     # will contain 0, and we should continue on the current stack.
     csrrw sp, sscratch, sp
-    bnez sp, _save_context
+    bnez sp, 1f
 
-_restore_kernel_sp:
     csrr sp, sscratch
-_save_context:
+1:
     addi sp, sp, -36 * REGBYTES
     # save x registers
     STORE x0, 0*REGBYTES(sp)
@@ -71,15 +66,13 @@ _save_context:
 
     #lab3 function1 2413625
     #lab5 function1 2413625
-    LOCAL _restore_csrs
-
     LOAD t0, 32*REGBYTES(sp)
     # U-mode traps need a kernel stack; S-mode traps keep their current stack.
     li t1, 0
     andi t2, t0, SSTATUS_SPP
-    bnez t2, _restore_csrs
+    bnez t2, 1f
     addi t1, sp, 36*REGBYTES
-_restore_csrs:
+1:
     csrw sscratch, t1
     csrw sstatus, t0
     LOAD t0, 33*REGBYTES(sp)

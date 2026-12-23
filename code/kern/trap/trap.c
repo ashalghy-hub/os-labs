@@ -13,6 +13,7 @@
 #include <syscall.h>
 #include <error.h>
 #include <sched.h>
+#include <proc.h>
 #include <sync.h>
 #include <sbi.h>
 
@@ -118,6 +119,7 @@ void interrupt_handler(struct trapframe *tf) {
         cprintf("User timer interrupt\n");
         break;
     case IRQ_S_TIMER:
+        // lab6 function1-2: forward the timer tick to the scheduling class.
         /* SBI programs one event at a time, so re-arm on every tick. */
         clock_set_next_event();
         if (++ticks % TICK_NUM == 0 && current != NULL) {
