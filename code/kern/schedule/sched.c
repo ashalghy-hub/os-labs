@@ -57,7 +57,8 @@ void sched_init(void)
 #elif defined(SCHED_USE_SJF)
     sched_class = &sjf_sched_class;
 #else
-    sched_class = &default_sched_class;
+    // sched_class = &default_sched_class;
+    sched_class = &stride_sched_class;
 #endif
 
     rq = &__rq;
