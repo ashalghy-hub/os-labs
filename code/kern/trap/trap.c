@@ -119,11 +119,12 @@ void interrupt_handler(struct trapframe *tf) {
         cprintf("User timer interrupt\n");
         break;
     case IRQ_S_TIMER:
-        // lab6 function1-2: forward the timer tick to the scheduling class.
+        //lab6 function1-2 2413357 update interrupt_handler
         /* SBI programs one event at a time, so re-arm on every tick. */
         clock_set_next_event();
-        if (++ticks % TICK_NUM == 0 && current != NULL) {
-            current->need_resched = 1;
+        ++ticks;
+        if (current != NULL) {
+            sched_class_proc_tick(current);
         }
         break;
     case IRQ_H_TIMER:
