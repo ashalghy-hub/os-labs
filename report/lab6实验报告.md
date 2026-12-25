@@ -245,21 +245,29 @@ kern_init()
 
 #### 3.3 简要证明：为何时间片分配与优先级成正比
 
-设系统中有 $k$ 个持续竞争 CPU 的进程，进程 $i$ 的优先级为 $p_i > 0$，其单次步长为：
+设系统中有 $k$ 个持续竞争 CPU 的进程，记常量 `BIG_STRIDE` 为 $B$，进程 $i$ 的优先级为 $p_i > 0$，其单次步长为：
 
-$$\text{pass}_i = \frac{\text{BIG\_STRIDE}}{p_i}$$
+$$
+\mathrm{pass}_i = \frac{B}{p_i}
+$$
 
 假设经过足够长的时间，进程 $i$ 累计被调度运行了 $n_i$ 个时间片，忽略取整误差，其累计步数满足：
 
-$$\text{stride}_i \approx n_i \cdot \text{pass}_i = n_i \cdot \frac{\text{BIG\_STRIDE}}{p_i}$$
+$$
+\mathrm{stride}_i \approx n_i \cdot \mathrm{pass}_i = n_i \cdot \frac{B}{p_i}
+$$
 
-由于每次调度总是选择当前 `stride` 最小的进程并仅对其增加不超过 `BIG_STRIDE` 的步长，队列中任意两个持续运行进程的 `stride` 差值始终有界：
+由于每次调度总是选择当前 `stride` 最小的进程并仅对其增加不超过 $B$ 的步长，队列中任意两个持续运行进程的 `stride` 差值始终有界：
 
-$$|\text{stride}_i - \text{stride}_j| \le \text{BIG\_STRIDE}$$
+$$
+|\mathrm{stride}_i - \mathrm{stride}_j| \le B
+$$
 
-当运行时间足够长、总步数 $S \gg \text{BIG\_STRIDE}$ 时，所有竞争进程的累计步数趋于一致（$\text{stride}_1 \approx \text{stride}_2 \approx \dots \approx S$），由此可得：
+当运行时间足够长、总步数 $S \gg B$ 时，所有竞争进程的累计步数趋于一致（$\mathrm{stride}_1 \approx \mathrm{stride}_2 \approx \dots \approx S$），由此可得：
 
-$$n_i \approx \frac{S}{\text{BIG\_STRIDE}} \cdot p_i \propto p_i$$
+$$
+n_i \approx \frac{S}{B} \cdot p_i \propto p_i
+$$
 
 即各进程获得的 CPU 时间片数 $n_i$ 与其优先级 $p_i$ 成正比。
 
