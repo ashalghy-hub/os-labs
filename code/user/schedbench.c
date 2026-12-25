@@ -4,7 +4,7 @@
 //lab6 challenge1 2412303
 
 #define JOB_NUM 4
-#define UNIT_LOOPS 40000
+#define UNIT_LOOPS 1500000
 
 static const unsigned int job_bursts[JOB_NUM] = {80, 10, 40, 20};
 
