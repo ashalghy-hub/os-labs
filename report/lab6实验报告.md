@@ -7,7 +7,7 @@
 | **实验名称** | Lab 6：进程调度 |
 | **小组成员** | 2412303-袁煜杰、2413625-张龙飞、2413357-王逸凌 |
 | **报告日期** | 2026-12-25 |
-| **代码版本** | `lab6` 分支（`4efa7b4`，含模块一至三实现、Challenge 1 FIFO/SJF 与 WSL/OpenSBI 适配） |
+| **代码版本** | `lab6` 分支 |
 
 ### 小组分工
 
@@ -35,7 +35,7 @@
 
 | 成员 | AI 编程工具 | 底层模型 | 备注 |
 | --- | --- | --- | --- |
-| 2412303-袁煜杰 | Codex / Antigravity | 6 astra ultra max / Gemini | 模块二、Challenge 1、环境修复与报告整合 |
+| 2412303-袁煜杰 |  Antigravity |  Gemini neon high | 模块二、Challenge 1、环境修复与报告整合 |
 | 2413625-张龙飞 | Codex 插件 | 6.1-sol high | 模块三 Stride 调度实现 |
 | 2413357-王逸凌 | Codex | 6 astra low | Lab6 骨架合入与模块一时钟节拍更新 |
 
